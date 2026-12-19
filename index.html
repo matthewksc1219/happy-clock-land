@@ -621,6 +621,26 @@
     body.view-play.mode-sim #clockWrap,body.view-play.mode-drag #clockWrap,
     body.view-play.mode-day #clockWrap{max-width:430px}
   }
+
+  /* ===== P8：新版本溫和提示（非阻擋底部卡，唔搶焦點，專注／純淨模式唔顯示） ===== */
+  #updatePop{position:fixed;left:12px;right:12px;z-index:55;margin:0 auto;max-width:560px;
+    bottom:calc(104px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:#fffaf4;color:#4a3550;border:3px solid #9fe3bb;border-radius:1.8rem;
+    box-shadow:0 14px 36px rgba(70,40,80,.28);padding:1.1rem 1.15rem;animation:popin .35s ease}
+  body.kidclean #updatePop{bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  body.focus #updatePop,body.kidclean #updatePop{display:none !important}
+  body.night #updatePop{background:#2c3870;color:#eef1ff;border-color:#7fe0ae}
+  body.night #updatePop .soft{color:#d3daff}
+  #updatePop h2{font-size:1.35rem;line-height:1.35}
+  .update-actions{display:grid;grid-template-columns:1fr 1fr;gap:.65rem;margin-top:.85rem}
+  .update-actions .update-now{grid-column:1/-1;min-height:64px;font-size:1.2rem}
+  .update-actions .bubble{min-height:60px}
+  .version-row{margin:.8rem 0}
+  .version-row .bubble{min-height:56px}
+  @media (max-width:480px){
+    #updatePop{left:10px;right:10px;padding:1rem}
+    .update-actions .bubble{font-size:1.05rem;padding:.6rem .35rem}
+  }
 </style>
 </head>
 <body>
@@ -777,6 +797,7 @@
 
 <div id="tintOverlay" aria-hidden="true"></div>
 <button id="scanSelectBtn" class="hidden" onclick="scanSelect()">揀呢個</button>
+<div id="updatePop" class="hidden" role="dialog" aria-live="polite" aria-label="新版本提示"></div>
 <div id="modalRoot"></div>
 <div id="printArea" aria-hidden="true"></div>
 
@@ -784,7 +805,7 @@
 /* ================= 快樂時鐘樂園 Happy Clock Land ================= */
 var LS_KEY='happyClockLandV1';
 /* ===== P4A：統一圓潤 SVG 圖示（主要導航同功能掣；emoji 只留作息同裝飾） ===== */
-var APP_VERSION='P5';
+var APP_VERSION='P8'; /* P8 新版本溫和提示；同目錄 version.json 寫法：{"version":"P8"}，出新版時兩邊一齊升 */
 var ICON_PATHS={
  home:'<path d="M4 11 12 4l8 7"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/>',
  play:'<path d="M8 5.5v13l11-6.5z"/>',
@@ -940,6 +961,10 @@ if(DB.uiMode!=='advanced')DB.uiMode='simple';
 /* P7 模擬時鐘偏好遷移：舊進度補預設，唔郁星星／貼紙 */
 if(!DB.sim||typeof DB.sim!=='object')DB.sim={};
 DB.sim={smooth:DB.sim.smooth!==false,tips:DB.sim.tips!==false,fmt24:!!DB.sim.fmt24};
+/* P8 更新提示偏好遷移：跳過／稍後只存呢部裝置，唔郁星星／貼紙 */
+if(typeof DB.updateSkipVersion!=='string')DB.updateSkipVersion='';
+if(typeof DB.updateSnoozeVersion!=='string')DB.updateSnoozeVersion='';
+if(typeof DB.updateSnoozeUntil!=='number')DB.updateSnoozeUntil=0;
 if(['sim','timer','guess','drag','day','quiz','match','hands','story','real','routine','together','life','timetable'].indexOf(DB.mode)<0)DB.mode='quiz';
 DB.lang=normalizeLang(DB.lang); /* 舊版 'zh' 自動遷移做 zh-Hant，進度唔郁 */
 function P(){for(var i=0;i<DB.profiles.length;i++)if(DB.profiles[i].id===DB.activeId)return DB.profiles[i];return DB.profiles[0];}
@@ -2230,8 +2255,9 @@ function renderHeader(){
   $('soundBtn').classList.toggle('on',!DB.soundOff);
   $('motionBtn').innerHTML=icon('turtle')+(DB.reduceMotion?L('減少動畫：開','Reduce Motion: On'):L('減少動畫：關','Reduce Motion: Off'));
   $('motionBtn').classList.toggle('on',!!DB.reduceMotion);
-  $('offlineNote').textContent=L('✅ 真離線可用：唔使網絡都玩得，進度儲喺呢部裝置。可選 AI Agent 只會喺大人確認後先連線。',
-    '✅ Works fully offline: no network needed, progress stays on this device. Optional AI agents only connect when a grown-up confirms.')
+  $('offlineNote').textContent=L('✅ 真離線可用：唔使網絡都玩得，進度儲喺呢部裝置。開啟時只會讀同目錄 version.json 睇吓有無新版，離線自動略過、唔傳送任何資料；可選 AI Agent 只會喺大人確認後先連線。',
+    '✅ Works fully offline: no network needed, progress stays on this device. On open it only reads version.json in the same folder to check for updates (skipped silently when offline, nothing is sent). Optional AI agents only connect when a grown-up confirms.',
+    '✅ 真离线可用：不用网络也能玩，进度存在这台设备。开启时只会读同目录 version.json 看看有没有新版，离线自动略过、不传送任何资料；可选 AI Agent 只会在大人确认后才连线。')
     +(backupOverdue()?L(' ⚠️ 備份提醒：好耐無匯出學習檔案，建議去家長中心匯出一次。',
       ' ⚠️ Backup reminder: export the learning file in the Parent Centre.'):'' );
   renderA11ySettings();
@@ -3400,6 +3426,8 @@ function setLang(lang){
   stopSpeech();
   document.documentElement.lang=docLang();
   renderAll();save(); /* 即時切換並記住選擇，練習進度唔郁 */
+  var up=$('updatePop');
+  if(up&&!up.classList.contains('hidden')&&typeof pendingUpdate!=='undefined'&&pendingUpdate)showUpdatePop();
 }
 /* 一般／進階雙模式切換保留狀態：唔出新題、唔郁星星同練習進度 */
 function setUiMode(mode){DB.uiMode=mode==='advanced'?'advanced':'simple';save();renderHeader();}
@@ -3464,7 +3492,11 @@ function adultGroup(id,title,html){
     +'<div class="adult-group-body">'+html+'</div></details>';
 }
 document.addEventListener('keydown',function(e){
-  if(e.key==='Escape'){closeModal();closeSettings();}
+  if(e.key==='Escape'){
+    var up=$('updatePop');
+    if(up&&!up.classList.contains('hidden')){updateLater();return;}
+    closeModal();closeSettings();
+  }
 });
 function openStickers(){
   var p=P();
@@ -3923,6 +3955,7 @@ function openParent(){
     +'<p class="font-bold soft">'+esc(p.name)+' · '
     +L('摘要、能力地圖同錯因放第一層；進階工具分組收納，唔使一次過睇幾十個掣。',
        'Summary, ability map and error patterns first; advanced tools are grouped below.')+'</p>'
+    +updateVersionHtml()
     +'<div class="stat-grid">'
     +'<div class="stat-card"><div class="num">'+p.total+'</div><div class="cap">'+L('累計作答','Answered')+'</div></div>'
     +'<div class="stat-card"><div class="num">'+acc+'%</div><div class="cap">'+L('答對率','Accuracy')+'</div></div>'
@@ -5971,8 +6004,8 @@ function downloadReport(kind){
 function privacyHtml(){
   return '<div class="lbl">'+icon('shield')+' '+L('資料私隱說明','Privacy')+'</div>'
     +'<div class="diag-row"><ul style="margin:.2rem 0 .2rem 1.2rem;padding:0;line-height:1.7">'
-    +'<li>'+L('進度只存喺呢部裝置嘅瀏覽器（localStorage），唔使帳戶、唔上雲端、無廣告追蹤；App 真離線可用，唔使網絡。',
-      'Progress is stored only in this device’s browser (localStorage). No account, no cloud, no ad tracking; the app works fully offline.')+'</li>'
+    +'<li>'+L('進度只存喺呢部裝置嘅瀏覽器（localStorage），唔使帳戶、唔上雲端、無廣告追蹤；App 真離線可用，唔使網絡。開啟時只讀同目錄 version.json 檢查新版本（唔傳送任何資料，離線或失敗自動略過唔報錯），有新版先溫和提示，可稍後或跳過。',
+      'Progress is stored only in this device’s browser (localStorage). No account, no cloud, no ad tracking; the app works fully offline. On open it only reads version.json in the same folder to check for a newer version (nothing is sent; offline or failed checks are skipped silently), then gently offers update / later / skip.')+'</li>'
     +'<li>'+L('匯出學習檔案包含：學生名、星星、貼紙、作答同錯題紀錄、能力／試點／快速回饋／前後小任務、待重溫時間。',
       'The exported learning file contains: student name, stars, stickers, answers and mistakes, ability/pilot/feedback/assessment records, and reviews waiting.')+'</li>'
     +'<li>'+L('匯出檔案唔包含：獎勵目標、生活作息、親子提醒卡、同步代碼、AI Agent Key；匯入時會保留呢部裝置嘅家長設定，唔會覆蓋錯。',
@@ -6460,6 +6493,173 @@ function openAi(){
 }
 
 
+
+/* ---------- P8：新版本溫和提示 ----------
+   開啟時讀同目錄 version.json（格式 {"version":"P9","notes":"可選更新說明"}，
+   亦接受 appVersion / latest 欄位）。有新版先溫和 pop-up：一撳重新載入／
+   稍後（24 小時後再提）／跳過呢個版本（之後更新嘅版本照提）。
+   離線、file://、404、格式唔啱、逾時一律靜默略過，唔報錯唔騷擾；
+   基本功能真離線，檢查唔傳送任何資料，永不賣廣告。 */
+var pendingUpdate=null; /* {version,notes} */
+function cleanVersion(v){
+  v=String(v==null?'':v).trim();
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(v)?v:'';
+}
+function versionParts(v){
+  var m=String(v||'').match(/\d+/g);
+  return m?m.map(function(x){return parseInt(x,10);}):[];
+}
+function compareVersion(a,b){
+  var pa=versionParts(a),pb=versionParts(b),n=Math.max(pa.length,pb.length);
+  for(var i=0;i<n;i++){
+    var x=pa[i]||0,y=pb[i]||0;
+    if(x!==y)return x>y?1:-1;
+  }
+  return 0;
+}
+function fetchLatestVersion(){
+  try{
+    if(!/^https?:$/.test(location.protocol))return Promise.resolve(null); /* 本機檔案唔檢查 */
+    if(typeof fetch!=='function')return Promise.resolve(null);
+    if(navigator&&navigator.onLine===false)return Promise.resolve(null); /* 離線靜默 */
+  }catch(e){return Promise.resolve(null);}
+  var ctrl=null,timer=null,opts={cache:'no-store',credentials:'same-origin'};
+  try{
+    if(typeof AbortController==='function'){
+      ctrl=new AbortController();opts.signal=ctrl.signal;
+      timer=setTimeout(function(){try{ctrl.abort();}catch(e){}},6000);
+    }
+  }catch(e){}
+  return fetch('version.json?t='+Date.now(),opts).then(function(res){
+    if(timer)clearTimeout(timer);
+    if(!res||!res.ok)return null;
+    return res.json();
+  }).then(function(data){
+    if(!data||typeof data!=='object')return null;
+    var v=cleanVersion(data.version||data.appVersion||data.latest||'');
+    if(!v)return null;
+    var notes=typeof data.notes==='string'?data.notes
+      :(typeof data.releaseNotes==='string'?data.releaseNotes:'');
+    return {version:v,notes:notes.slice(0,200)};
+  }).catch(function(){if(timer)clearTimeout(timer);return null;}); /* 失敗靜默，唔報錯 */
+}
+function updateSuppressed(info){
+  if(DB.updateSkipVersion&&compareVersion(info.version,DB.updateSkipVersion)<=0)return true;
+  if(DB.updateSnoozeVersion&&compareVersion(info.version,DB.updateSnoozeVersion)<=0
+     &&Date.now()<(DB.updateSnoozeUntil||0))return true;
+  return false;
+}
+function showUpdatePop(attempt){
+  if(!pendingUpdate)return;
+  var pop=$('updatePop');if(!pop)return;
+  /* 大人彈窗／設定開緊嗰陣唔彈住，陣間再試一次，唔打斷大人做嘢 */
+  var modalOpen=($('modalRoot')&&$('modalRoot').innerHTML.trim()!=='')
+    ||($('settingsSheet')&&!$('settingsSheet').classList.contains('hidden'));
+  if(modalOpen){
+    if(!attempt)setTimeout(function(){showUpdatePop(1);},20000);
+    return;
+  }
+  pop.setAttribute('aria-label',L('新版本提示','Update available','新版本提示'));
+  pop.innerHTML='<h2>🌈 '+L('有新版本喇：','A new version is ready: ','有新版本啦：')
+    +esc(pendingUpdate.version)+'</h2>'
+    +'<p class="font-bold soft mt-1">'+L('而家用緊 '+APP_VERSION+'。更新之後星星同進度都唔會唔見，唔使急，方便先更新都得。',
+        'You are on '+APP_VERSION+'. Updating keeps stars and progress — no rush, update whenever it suits you.',
+        '现在用的是 '+APP_VERSION+'。更新不会不见星星和进度，不用急，方便时再更新也可以。')+'</p>'
+    +(pendingUpdate.notes?'<p class="font-bold mt-1">'+esc(pendingUpdate.notes)+'</p>':'')
+    +'<div class="update-actions">'
+    +'<button class="bigbtn update-now" style="background:#58c98a" onclick="updateNow()">'
+    +icon('refresh')+L('立即更新（重新載入）','Update now (reload)','立即更新（重新载入）')+'</button>'
+    +'<button class="bubble" onclick="updateLater()">'+L('稍後提醒','Remind me later','稍后提醒')+'</button>'
+    +'<button class="bubble" onclick="updateSkip()">'+L('跳過呢個版本','Skip this version','跳过这个版本')+'</button>'
+    +'</div>';
+  pop.classList.remove('hidden'); /* 唔搶焦點，唔阻答題 */
+}
+function hideUpdatePop(){var pop=$('updatePop');if(pop)pop.classList.add('hidden');}
+function updateNow(){
+  hideUpdatePop();
+  try{location.reload();}catch(e){}
+}
+function updateLater(){
+  if(pendingUpdate){
+    DB.updateSnoozeVersion=pendingUpdate.version;
+    DB.updateSnoozeUntil=Date.now()+24*60*60*1000; /* 稍後＝24 小時後先再提 */
+    save();
+  }
+  hideUpdatePop();
+}
+function updateSkip(){
+  if(pendingUpdate){
+    DB.updateSkipVersion=pendingUpdate.version; /* 只跳過呢個版本，更新嘅照提 */
+    save();
+  }
+  hideUpdatePop();
+}
+function clearUpdatePrefs(){
+  DB.updateSkipVersion='';DB.updateSnoozeVersion='';DB.updateSnoozeUntil=0;save();
+  refreshVersionRow(L('已恢復更新提示，下次開啟會再檢查。','Update reminders restored; will check again next time you open the app.','已恢复更新提示，下次开启会再检查。'));
+}
+function updateVersionHtml(){
+  var skipped=DB.updateSkipVersion||'';
+  var snoozed=(DB.updateSnoozeVersion&&Date.now()<(DB.updateSnoozeUntil||0))?DB.updateSnoozeVersion:'';
+  return '<div class="diag-row version-row" id="versionRow">'
+    +'<div class="flex flex-wrap items-center gap-2">'
+    +'<b>'+icon('refresh')+' '+L('目前版本：','Current version: ','目前版本：')+esc(APP_VERSION)+'</b>'
+    +(pendingUpdate?'<span class="badge">'+L('有新版本 ','New version ','有新版本 ')+esc(pendingUpdate.version)+'</span>':'')
+    +'<span class="flex-1"></span>'
+    +(pendingUpdate?'<button class="bubble green on" onclick="updateNow()">'
+        +L('立即更新','Update now','立即更新')+'</button>':'')
+    +'<button class="bubble" onclick="checkForUpdate(true)">'
+    +L('檢查更新','Check for updates','检查更新')+'</button>'
+    +'</div>'
+    +'<p class="soft font-bold mt-1">'+L('開啟時只讀同目錄 version.json 睇吓有無新版，唔傳送任何資料；離線或檢查失敗自動略過，唔會報錯，基本功能真離線照用。',
+        'On open, the app only reads version.json in the same folder (nothing is sent). Offline or failed checks are skipped silently; everything still works fully offline.',
+        '开启时只读同目录 version.json 看看有没有新版，不传送任何资料；离线或检查失败自动略过，不会报错，基本功能真离线照用。')
+    +(skipped?' '+L('已跳過版本 '+skipped+'。','Version '+skipped+' is skipped.','已跳过版本 '+skipped+'。'):'')
+    +(snoozed?' '+L('版本 '+snoozed+' 已延後提醒。','Reminder for '+snoozed+' is postponed.','版本 '+snoozed+' 已延后提醒。'):'')
+    +'</p>'
+    +((skipped||snoozed)?'<button class="bubble mt-1" onclick="clearUpdatePrefs()">'
+        +L('恢復更新提示','Restore update reminders','恢复更新提示')+'</button>':'')
+    +'<p class="font-bold mt-1" id="updateStatus" role="status"></p>'
+    +'</div>';
+}
+function refreshVersionRow(msg){
+  var row=$('versionRow');
+  if(row)row.outerHTML=updateVersionHtml();
+  var st=$('updateStatus');
+  if(st&&msg)st.textContent=msg;
+}
+function checkForUpdate(manual){
+  if(manual)refreshVersionRow(L('檢查緊…','Checking…','检查中…'));
+  return fetchLatestVersion().then(function(info){
+    if(!info){
+      if(manual)refreshVersionRow(L('暫時檢查唔到（可能離線或者未有 version.json），唔影響使用，唔使擔心。',
+        'Could not check just now (maybe offline, or no version.json yet). Everything still works.',
+        '暂时检查不到（可能离线或者未有 version.json），不影响使用，不用担心。'));
+      return null;
+    }
+    if(compareVersion(info.version,APP_VERSION)<=0){
+      pendingUpdate=null;hideUpdatePop();
+      if(manual)refreshVersionRow('✅ '+L('已經係最新版本（'+APP_VERSION+'）。',
+        'You are on the latest version ('+APP_VERSION+').',
+        '已经是最新版本（'+APP_VERSION+'）。'));
+      return info;
+    }
+    pendingUpdate=info;
+    if(manual){
+      refreshVersionRow('🌈 '+L('有新版本 '+info.version+'，撳「立即更新」就會重新載入，星星同進度唔會唔見。',
+        'Version '+info.version+' is available. Tap “Update now” to reload — stars and progress are kept.',
+        '有新版本 '+info.version+'，按「立即更新」就会重新载入，星星和进度不会不见。'));
+    }else if(!updateSuppressed(info)){
+      showUpdatePop(0);
+    }
+    return info;
+  }).catch(function(){return null;}); /* 任何意外都靜默，唔騷擾小朋友 */
+}
+function scheduleUpdateCheck(){
+  /* 開啟後等版面定落嚟先檢查，唔同首屏搶資源 */
+  setTimeout(function(){checkForUpdate(false);},2500);
+}
+
 /* ---------- 初始化 ---------- */
 (function init(){
   var sb=$('starbg'),html='';
@@ -6471,6 +6671,7 @@ function openAi(){
   document.documentElement.lang=docLang();
   applyA11y();
   newQuestion();
+  scheduleUpdateCheck(); /* P8：溫和檢查新版本，離線靜默 */
   /* 真實時鐘每秒更新秒針同電子鐘，唔重畫成個面板，唔會打斷答題 */
   var tick=0;
   setInterval(function(){
