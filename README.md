@@ -41,3 +41,7 @@
 ## English Summary
 
 Happy Clock Land is a bilingual time-learning web app for K1–P3 children, designed with SEN learners (ASD, ADHD, dyslexia) in mind: a pastel bear-ear clock, 5 difficulty levels, multiple game modes (quiz, matching, hands-on clock setting, story elapsed-time, real clock, routine ordering, timetable detective), focus mode, zero-frustration feedback, star train rewards, stickers, dress-up, and a parent/teacher centre with diagnostics and printable worksheets. AI analysis is local-first; optional user-supplied API keys (max 5) stay on-device and are never uploaded. Traditional Chinese / Simplified Chinese / English, Easy and Advanced modes, truly offline single HTML file, no ads. Open `index.html` in any browser to use it locally.
+
+## 授權
+
+MIT License 開源，冇廣告版、免費、任何人都可以用。見 [LICENSE](LICENSE)。
