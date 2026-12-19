@@ -581,6 +581,46 @@
     .sheet-card{max-height:94vh}
     .lang-btn{min-height:64px}
   }
+
+  /* ===== P7：模擬時鐘＋數字鐘左右對照／倒數／猜秒／拖針／一日軸 ===== */
+  .sim-cells{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:.35rem;align-items:stretch}
+  .sim-cell{border-radius:1.4rem;padding:.7rem .2rem .55rem;text-align:center;background:#fff;border:4px solid #eee;min-width:0}
+  .sim-cell .sim-num{font-size:clamp(2.4rem,9vw,4.2rem);font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
+  .sim-cell .sim-lab{font-weight:900;font-size:1.05rem}
+  .sim-cell.c-h{border-color:#ff8fa8;background:#fff0f4}.sim-cell.c-h .sim-num{color:#d90442}
+  .sim-cell.c-m{border-color:#8fd0ff;background:#eaf6ff}.sim-cell.c-m .sim-num{color:#0066cc}
+  .sim-cell.c-s{border-color:#7fe0ae;background:#e9fff2}.sim-cell.c-s .sim-num{color:#07874a}
+  .sim-colon{font-size:clamp(2rem,7vw,3.4rem);font-weight:900;align-self:center;color:#8a6d8f}
+  .sim-cell.flash{animation:simFlash 1.1s ease}
+  @keyframes simFlash{0%,100%{transform:scale(1)}35%{transform:scale(1.09);box-shadow:0 0 0 6px #ffd93d}}
+  body.focus .sim-cell.flash,body.reduce-motion .sim-cell.flash{animation:none}
+  .sim-progress{height:30px;border-radius:999px;background:#e9f7ee;border:3px solid #7fe0ae;overflow:hidden}
+  .sim-progress>div{height:100%;width:0;background:repeating-linear-gradient(90deg,#2fbf71 0 26px,#58c98a 26px 52px);border-radius:999px}
+  .sim-tip{background:#eef8f1;border:3px solid #9fe3bb;border-radius:1.4rem;padding:.65rem .9rem;font-weight:900;text-align:center;min-height:56px;display:flex;align-items:center;justify-content:center}
+  .sim-ctrl{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:center;margin:.7rem 0}
+  .sim-ctrl .bubble{flex:1 1 128px}
+  .sim-lab-row{font-weight:900;margin:.9rem 0 .35rem}
+  .day-slider{width:100%;min-height:64px;accent-color:#ffb25e;cursor:pointer}
+  .day-track{position:relative;height:34px;border-radius:999px;margin:.2rem 0 .4rem;
+    background:linear-gradient(90deg,#33448a 0%,#5a4a8a 22%,#ffb25e 30%,#8fd0ff 42%,#8fd0ff 62%,#ffb25e 76%,#5a4a8a 88%,#33448a 100%)}
+  .day-sky{font-size:2.6rem;text-align:center;line-height:1.2;min-height:52px}
+  .timer-ring{width:min(280px,78vw);margin:0 auto;display:block}
+  .timer-num{font-size:clamp(3rem,12vw,4.6rem);font-weight:900;text-align:center;font-variant-numeric:tabular-nums;line-height:1.1}
+  .guess-orb{width:170px;height:170px;margin:1rem auto;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:3.4rem;background:radial-gradient(circle at 35% 35%,#e9fff2,#7fe0ae);animation:breathe 3s ease-in-out infinite}
+  body.focus .guess-orb,body.reduce-motion .guess-orb{animation:none}
+  .mode-group-h{font-weight:900;font-size:1.2rem;margin:.9rem 0 .2rem}
+  @media (max-width:767px){
+    body.view-play.mode-sim #clockWrap,body.view-play.mode-drag #clockWrap,
+    body.view-play.mode-day #clockWrap,body.view-play.mode-timer #clockWrap{max-width:248px}
+    body.view-play.mode-sim #partnerWrap,body.view-play.mode-drag #partnerWrap,
+    body.view-play.mode-day #partnerWrap{display:none}
+    .sim-ctrl .bubble{flex:1 1 42%}
+  }
+  @media (min-width:768px){
+    body.view-play.mode-sim #clockWrap,body.view-play.mode-drag #clockWrap,
+    body.view-play.mode-day #clockWrap{max-width:430px}
+  }
 </style>
 </head>
 <body>
@@ -711,6 +751,7 @@
       <div class="flex flex-wrap items-center justify-center gap-2 mt-2">
         <span class="bubble legend-chip" style="cursor:default">🔴⭕ <span data-t="hourhand">短針圓頭 = 時</span></span>
         <span class="bubble legend-chip" style="cursor:default">🔵🔺 <span data-t="minhand">長針尖頭 = 分</span></span>
+        <span class="bubble legend-chip" id="secLegend" style="cursor:default;display:none">🟢 <span data-t="sechand">幼針 = 秒</span></span>
         <button class="bubble orange" id="hintBtn" onclick="stepHint()"><span class="ico" data-icon="eye"></span> <span data-t="hint">逐步提示</span></button>
         <span class="bubble" id="h24" style="cursor:default;background:#efe7ff"></span>
       </div>
@@ -798,7 +839,7 @@ function hydrateIcons(root){
   });
 }
 var MODE_ICONS={quiz:'target',match:'puzzle',hands:'hand',story:'book',real:'clock',
-  routine:'sun',together:'users',life:'home',timetable:'calendar'};
+  routine:'sun',together:'users',life:'home',timetable:'calendar',sim:'clock',timer:'gauge',guess:'eye',drag:'hand',day:'sun'};
 var ANIMAL_KINDS=['bunny','dog','cat','fox','panda','lion','frog','owl'];
 /* 動物夥伴／貼紙／換裝配件：同一線條（#5b3a63 圓線）、同一粉彩色板、同一比例 */
 function animalSVG(kind){
@@ -836,7 +877,9 @@ var STICKERS=[['🐰','小兔子','Bunny'],['🐶','小狗','Puppy'],['🐱','�
 var SHOP=[['bow','🎀','蝴蝶結','Bow',3],['shades','🕶️','墨鏡','Sunglasses',5],['hat','🎩','禮帽','Top Hat',6],
   ['crown','👑','皇冠','Crown',10],['cape','🦸','超人披風','Hero Cape',8]];
 var LEVELS=[['🐣','Lv.1 K1'],['🐰','Lv.2 K2'],['🐶','Lv.3 K3–P1'],['🦊','Lv.4 P2'],['🦁','Lv.5 P3']];
-var MODES=[['quiz','🎯','單題辨別','Quiz'],['match','🧩','時鐘配對','Matching'],['hands','🖐️','小小撥鐘師','Set the Clock'],['story','📖','生活小劇場','Story Time'],
+var MODES=[['sim','🕐','模擬時鐘＋數字鐘','Live Clock + Digital'],['timer','⏳','生活倒數計時','Countdown Timer'],
+  ['guess','🤔','猜時間遊戲','Guess the Seconds'],['drag','👆','拖針探索','Drag the Hands'],['day','🌞','一日時間軸','Day Timeline'],
+  ['quiz','🎯','單題辨別','Quiz'],['match','🧩','時鐘配對','Matching'],['hands','🖐️','小小撥鐘師','Set the Clock'],['story','📖','生活小劇場','Story Time'],
   ['real','🕐','真實時鐘','Real Clock'],['routine','🌈','作息排序','Daily Order'],['together','👨‍👩‍👧','親子合作','Together'],
   ['life','🏠','生活任務','Life Tasks'],['timetable','🗓️','時間表小偵探','Timetable Detective']];
 var SCENES=[
@@ -894,6 +937,10 @@ if(typeof DB.soundVol!=='number'||DB.soundVol<0||DB.soundVol>1)DB.soundVol=0.8;
 if(typeof DB.speechVol!=='number'||DB.speechVol<0||DB.speechVol>1)DB.speechVol=1;
 /* P5 一般／進階雙模式：舊進度預設兒童一般模式，AI 設定只喺進階區出現 */
 if(DB.uiMode!=='advanced')DB.uiMode='simple';
+/* P7 模擬時鐘偏好遷移：舊進度補預設，唔郁星星／貼紙 */
+if(!DB.sim||typeof DB.sim!=='object')DB.sim={};
+DB.sim={smooth:DB.sim.smooth!==false,tips:DB.sim.tips!==false,fmt24:!!DB.sim.fmt24};
+if(['sim','timer','guess','drag','day','quiz','match','hands','story','real','routine','together','life','timetable'].indexOf(DB.mode)<0)DB.mode='quiz';
 DB.lang=normalizeLang(DB.lang); /* 舊版 'zh' 自動遷移做 zh-Hant，進度唔郁 */
 function P(){for(var i=0;i<DB.profiles.length;i++)if(DB.profiles[i].id===DB.activeId)return DB.profiles[i];return DB.profiles[0];}
 function save(){try{localStorage.setItem(LS_KEY,JSON.stringify(DB));}catch(e){}}
@@ -1574,22 +1621,24 @@ function clockSVG(h,m,opts){
     s+='<circle cx="'+(200+126*Math.sin(ae)).toFixed(1)+'" cy="'+(200-126*Math.cos(ae)).toFixed(1)
       +'" r="11" fill="#fff" stroke="#58c98a" stroke-width="5"/>';
   }
-  var hAng=(h%12)*30+m*0.5, mAng=m*6;
+  var secF=(opts.second!==undefined&&opts.second!==null)?Number(opts.second):0;
+  var hAng=(h%12)*30+m*0.5+secF*(0.5/60), mAng=m*6+secF*0.1;
   if(opts.noHands){s+='</svg>';return s;}
-  var hc=opts.hintStep===1?'glow-hour':(opts.hintStep===2?'faded':'');
-  var mc=opts.hintStep===2?'glow-min':(opts.hintStep===1?'faded':'');
+  var hc=opts.hintStep===1||opts.glow==='hour'?'glow-hour':(opts.hintStep===2?'faded':'');
+  var mc=opts.hintStep===2||opts.glow==='min'?'glow-min':(opts.hintStep===1?'faded':'');
+  var inst=opts.instant?'transition:none;':'';
   /* 形狀加顏色雙編碼：時針紅色圓頭 ⭕、分針藍色尖頭 🔺，色弱都分得到 */
-  s+='<g class="hand '+(opts.fast?'fast':'')+' '+hc+'" data-hand="hour" style="transform:rotate('+hAng+'deg);transform-origin:200px 200px">'
+  s+='<g class="hand '+(opts.fast?'fast':'')+' '+hc+'" data-hand="hour" style="'+inst+'transform:rotate('+hAng+'deg);transform-origin:200px 200px">'
     +'<line x1="200" y1="218" x2="200" y2="118" stroke="#ff2d55" stroke-width="17" stroke-linecap="round"/>'
     +'<circle cx="200" cy="104" r="18" fill="#ff2d55" stroke="#ffffff" stroke-width="5"/></g>';
-  s+='<g class="hand '+(opts.fast?'fast':'')+' '+mc+'" data-hand="minute" style="transform:rotate('+mAng+'deg);transform-origin:200px 200px">'
+  s+='<g class="hand '+(opts.fast?'fast':'')+' '+mc+'" data-hand="minute" style="'+inst+'transform:rotate('+mAng+'deg);transform-origin:200px 200px">'
     +'<line x1="200" y1="224" x2="200" y2="92" stroke="#1e90ff" stroke-width="11" stroke-linecap="round"/>'
     +'<polygon points="200,54 186,94 214,94" fill="#1e90ff" stroke="#ffffff" stroke-width="4" stroke-linejoin="round"/></g>';
   if(opts.second!==undefined&&opts.second!==null){
-    var sAng=opts.second*6;
-    s+='<g style="transform:rotate('+sAng+'deg);transform-origin:200px 200px">'
-      +'<line x1="200" y1="238" x2="200" y2="76" stroke="#2fbf71" stroke-width="5" stroke-linecap="round"/>'
-      +'<circle cx="200" cy="70" r="8" fill="#2fbf71" stroke="#ffffff" stroke-width="3"/></g>';
+    var sAng=secF*6;
+    s+='<g data-hand="second" style="'+inst+'transform:rotate('+sAng+'deg);transform-origin:200px 200px">'
+      +'<line x1="200" y1="238" x2="200" y2="76" stroke="#12a150" stroke-width="4.5" stroke-linecap="round"/>'
+      +'<circle cx="200" cy="70" r="8" fill="#12a150" stroke="#ffffff" stroke-width="3"/></g>';
   }
   if(faceKind==='bear'){
     s+='<circle cx="200" cy="200" r="24" fill="#ffd93d" stroke="#f5a623" stroke-width="4"/>'
@@ -1601,6 +1650,401 @@ function clockSVG(h,m,opts){
   s+='</svg>';
   return s;
 }
+/* ===== P7：模擬時鐘＋數字鐘（左右對照）／倒數／猜秒／拖針／一日軸 =====
+   同步原則：模擬針同數字格永遠由同一個 SIM.t（當日秒數）計出，唔會各行各路。 */
+function nowSecOfDay(){var d=new Date();return d.getHours()*3600+d.getMinutes()*60+d.getSeconds()+d.getMilliseconds()/1000;}
+var SIM={t:nowSecOfDay(),playing:true,speed:1,lastTs:0,lastMin:-1,lastSec:-1,flashKind:'',flashUntil:0,tip:'',dragHand:'min'};
+var TIMER={total:120,left:120,running:false,lastTs:0,done:false,labelZh:'刷牙',labelEn:'Brush teeth',icon:'🪥'};
+var GUESS={target:10,running:false,startTs:0,result:null};
+var DAY_ACTS=[
+ {min:390,icon:'🌅',zh:'起身',en:'Wake up'},{min:450,icon:'🎒',zh:'返學',en:'Go to school'},
+ {min:720,icon:'🍱',zh:'午餐',en:'Lunch'},{min:930,icon:'🏠',zh:'放學',en:'School ends'},
+ {min:1110,icon:'🍽️',zh:'晚餐',en:'Dinner'},{min:1230,icon:'🌙',zh:'瞓覺',en:'Bedtime'}];
+function simParts(t){
+  t=((t%86400)+86400)%86400;
+  var h24=Math.floor(t/3600),m=Math.floor(t%3600/60),sf=t%60,s=Math.floor(sf);
+  var h12=h24%12;if(h12===0)h12=12;
+  return{t:t,h24:h24,h12:h12,m:m,s:s,sf:sf,ampm:h24<12?'AM':'PM'};
+}
+function periodZh(h24){return h24<6?'凌晨':h24<12?'上午':h24<18?'下午':'晚上';}
+function periodText(p){
+  if(DB.lang==='en')return p.ampm+(p.h24<12?' · morning':p.h24<18?' · afternoon':' · evening');
+  return L(periodZh(p.h24),'')+' '+p.ampm;
+}
+function simSmooth(){return DB.sim.smooth&&!DB.reduceMotion&&!DB.focus&&!(DB.a11y&&DB.a11y.lowPerf);}
+function digitalCellsHtml(prefix){
+  return '<div class="sim-cells" role="group" aria-label="'+L('數字鐘','Digital clock')+'">'
+    +'<div class="sim-cell c-h" id="'+prefix+'CellH"><div class="sim-num" id="'+prefix+'H">--</div>'
+    +'<div class="sim-lab">🔴 '+L('時','Hour')+'</div></div><div class="sim-colon">:</div>'
+    +'<div class="sim-cell c-m" id="'+prefix+'CellM"><div class="sim-num" id="'+prefix+'M">--</div>'
+    +'<div class="sim-lab">🔵 '+L('分','Minute')+'</div></div><div class="sim-colon">:</div>'
+    +'<div class="sim-cell c-s" id="'+prefix+'CellS"><div class="sim-num" id="'+prefix+'S">--</div>'
+    +'<div class="sim-lab">🟢 '+L('秒','Second')+'</div></div></div>'
+    +'<div class="text-center font-black text-xl mt-2" id="'+prefix+'Phrase"></div>';
+}
+function updateDigitalCells(prefix,p){
+  var h=$(prefix+'H');if(!h)return;
+  h.textContent=pad(DB.sim.fmt24?p.h24:p.h12);
+  $(prefix+'M').textContent=pad(p.m);
+  $(prefix+'S').textContent=pad(p.s);
+  var ph=$(prefix+'Phrase');
+  if(ph)ph.textContent=periodText(p)+' · '+phrase(p.h12,p.m)+' · '+pad(p.h24)+':'+pad(p.m)+':'+pad(p.s)+' (24h)';
+}
+function setHandAngles(p){
+  var sec=simSmooth()?p.sf:p.s;
+  var hh=document.querySelector('[data-hand="hour"]'),
+      mm=document.querySelector('[data-hand="minute"]'),
+      ss=document.querySelector('[data-hand="second"]');
+  if(hh)hh.style.transform='rotate('+((p.h12%12)*30+p.m*0.5+sec*(0.5/60))+'deg)';
+  if(mm)mm.style.transform='rotate('+(p.m*6+sec*0.1)+'deg)';
+  if(ss)ss.style.transform='rotate('+(sec*6)+'deg)';
+}
+function flashCell(prefix,kind){
+  if(DB.focus||DB.reduceMotion)return;
+  var el=$(prefix+'Cell'+kind);if(!el)return;
+  el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');
+}
+function simTipText(kind){
+  if(kind==='hour')return L('🌟 分針行完一圈，時針行咗一格：60 分鐘 = 1 小時！',
+    '🌟 The minute hand went all the way round: 60 minutes = 1 hour!');
+  return L('🌿 秒針行完一圈，分針行咗一格，係一分鐘：60 秒 = 1 分鐘。',
+    '🌿 The second hand went all the way round — one minute: 60 seconds = 1 minute.');
+}
+function updateSimDom(force){
+  var p=simParts(SIM.t);
+  setHandAngles(p);
+  if(force||p.s!==SIM.lastSec||p.m!==SIM.lastMin){
+    SIM.lastSec=p.s;
+    updateDigitalCells('sim',p);
+    var bar=$('simBar'),wrap=$('simBarWrap');
+    if(bar)bar.style.width=((p.sf)/60*100)+'%';
+    if(wrap)wrap.setAttribute('aria-valuenow',String(p.s));
+    var h24=$('h24');
+    if(h24&&DB.mode==='sim')h24.textContent='🕐 '+periodText(p)+' '+pad(p.h24)+':'+pad(p.m)+':'+pad(p.s)+' (24h)';
+  }else{
+    var bar2=$('simBar');
+    if(bar2&&simSmooth())bar2.style.width=((p.sf)/60*100)+'%';
+  }
+  var tip=$('simTip');
+  if(tip){
+    var show=DB.sim.tips&&SIM.tip;
+    tip.textContent=show?SIM.tip:L('👀 紅針睇時、藍針睇分、綠針睇秒，左右兩邊係同一個時間。',
+      '👀 Red = hour, blue = minute, green = second. Both sides show the same time.');
+  }
+}
+function simAdvance(dt){
+  var prevMin=Math.floor(SIM.t/60),prevHour=Math.floor(SIM.t/3600);
+  SIM.t=(SIM.t+dt)%86400;if(SIM.t<0)SIM.t+=86400;
+  var newMin=Math.floor(SIM.t/60),newHour=Math.floor(SIM.t/3600);
+  if(newHour!==prevHour&&(newHour-prevHour===1||prevHour===23&&newHour===0)){
+    SIM.tip=simTipText('hour');flashCell('sim','H');flashCell('sim','M');
+    SIM.flashKind='hour';SIM.flashUntil=Date.now()+1600;
+  }else if(newMin!==prevMin&&(newMin-prevMin===1||prevMin===1439&&newMin===0)){
+    if(SIM.speed<=60){SIM.tip=simTipText('min');flashCell('sim','M');}
+    SIM.flashKind='min';SIM.flashUntil=Date.now()+1600;
+  }
+}
+var engineRaf=null;
+function startEngine(){
+  if(engineRaf!==null)return;
+  SIM.lastTs=0;TIMER.lastTs=0;
+  var loop=function(ts){
+    engineRaf=null;
+    if(view!=='play'||['sim','timer','guess'].indexOf(DB.mode)<0)return;
+    if(DB.mode==='sim'){
+      if(SIM.lastTs&&SIM.playing)simAdvance(Math.min(0.25,(ts-SIM.lastTs)/1000)*SIM.speed);
+      SIM.lastTs=ts;updateSimDom(false);
+      if(SIM.flashKind&&Date.now()>SIM.flashUntil){SIM.flashKind='';renderClock();}
+      else if(SIM.flashKind&&!document.querySelector('.glow-min,.glow-hour'))renderClock();
+    }else if(DB.mode==='timer'){
+      if(TIMER.lastTs&&TIMER.running&&!TIMER.done){
+        TIMER.left=Math.max(0,TIMER.left-(ts-TIMER.lastTs)/1000);
+        if(TIMER.left<=0){TIMER.done=true;TIMER.running=false;timerDone();}
+      }
+      TIMER.lastTs=ts;updateTimerDom();updateRealClockDom();
+    }else if(DB.mode==='guess'){
+      updateRealClockDom();
+    }
+    engineRaf=requestAnimationFrame(loop);
+  };
+  engineRaf=requestAnimationFrame(loop);
+}
+function updateRealClockDom(){
+  if(DB.mode==='guess'&&GUESS.running)return;
+  var p=simParts(nowSecOfDay());setHandAngles(p);
+}
+function simPanelHtml(){
+  var speeds=[[1,L('真實 1x','Real 1x')],[10,L('快 10x','Fast 10x')],
+    [60,L('快 60x · 睇一分鐘','60x · watch a minute')],[3600,L('快 3600x · 睇一小時','3600x · watch an hour')]];
+  var d=new Date();
+  return '<h2 class="font-black text-2xl mb-1">🕐 '+L('模擬時鐘＋數字鐘','Live Clock + Digital Clock')+'</h2>'
+    +'<p class="soft font-bold mb-3">'+L('左邊熊耳鐘同右邊數字鐘一齊行，顏色一樣就係同一支針。',
+      'The bear clock and the digital clock move together — same colour, same hand.')+'</p>'
+    +digitalCellsHtml('sim')
+    +'<div class="sim-lab-row">🟢 '+L('一分鐘進度（0–60 秒）','One minute (0–60 seconds)')+'</div>'
+    +'<div class="sim-progress" id="simBarWrap" role="progressbar" aria-valuemin="0" aria-valuemax="60" aria-valuenow="0" aria-label="'
+    +L('秒進度','Seconds progress')+'"><div id="simBar"></div></div>'
+    +'<div class="flex" style="justify-content:space-between;font-weight:900"><span>0'+L('秒','s')+'</span><span>30'+L('秒','s')+'</span><span>60'+L('秒 = 1 分鐘','s = 1 min')+'</span></div>'
+    +'<div class="sim-tip mt-2" id="simTip" role="status"></div>'
+    +'<div class="sim-ctrl">'
+    +'<button class="bigbtn" id="simPlayBtn" style="background:#58c98a" onclick="simTogglePlay()">'
+    +(SIM.playing?'⏸️ '+L('暫停','Pause'):'▶️ '+L('播放','Play'))+'</button>'
+    +'<button class="bubble" onclick="simSpeak()">'+icon('speaker')+L('朗讀而家時間','Read the time')+'</button>'
+    +'<button class="bubble" onclick="simNow()">'+icon('refresh')+L('回到現在時間','Back to now')+'</button></div>'
+    +'<div class="sim-lab-row">⏩ '+L('速度','Speed')+'</div><div class="sim-ctrl">'
+    +speeds.map(function(x){return '<button class="bubble blue '+(SIM.speed===x[0]?'on':'')
+      +'" aria-pressed="'+(SIM.speed===x[0])+'" onclick="simSetSpeed('+x[0]+')">'+x[1]+'</button>';}).join('')+'</div>'
+    +'<div class="sim-lab-row">⏭️ '+L('快進','Jump forward')+'</div><div class="sim-ctrl">'
+    +'<button class="bubble" onclick="simJump(60)">🔵 +1 '+L('分鐘','minute')+'</button>'
+    +'<button class="bubble" onclick="simJump(3600)">🔴 +1 '+L('小時','hour')+'</button></div>'
+    +'<div class="sim-lab-row">🕘 '+L('設定起始時間','Set a start time')+'</div>'
+    +'<div class="flex flex-wrap items-center gap-2">'
+    +'<input type="time" step="1" id="simStartInput" class="inp" style="flex:1 1 160px" value="'
+    +pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())+'" aria-label="'+L('起始時間','Start time')+'">'
+    +'<button class="bubble green" onclick="simSetStart()">✅ '+L('用呢個時間開始','Start at this time')+'</button></div>'
+    +'<div class="sim-ctrl">'
+    +'<button class="bubble '+(DB.sim.smooth?'on':'')+'" aria-pressed="'+DB.sim.smooth+'" onclick="simToggleSmooth()">'
+    +L('秒針：平滑滑動','Second hand: smooth')+'</button>'
+    +'<button class="bubble '+(DB.sim.tips?'on':'')+'" aria-pressed="'+DB.sim.tips+'" onclick="simToggleTips()">'
+    +L('每分鐘溫和提示','Gentle minute tips')+'</button>'
+    +'<button class="bubble '+(DB.sim.fmt24?'on':'')+'" aria-pressed="'+DB.sim.fmt24+'" onclick="simToggleFmt()">'
+    +(DB.sim.fmt24?L('數字鐘：24 小時','Digital: 24-hour'):L('數字鐘：12 小時＋AM/PM','Digital: 12-hour + AM/PM'))+'</button></div>'
+    +'<div class="flex flex-wrap gap-2 justify-center"><span class="badge">60 '+L('秒','seconds')+' = 1 '+L('分鐘','minute')+'</span>'
+    +'<span class="badge">60 '+L('分鐘','minutes')+' = 1 '+L('小時','hour')+'</span></div>'
+    +controlsRow();
+}
+function simTogglePlay(){SIM.playing=!SIM.playing;SIM.lastTs=0;renderPanel();updateSimDom(true);}
+function simSetSpeed(v){SIM.speed=v;SIM.playing=true;SIM.lastTs=0;renderPanel();updateSimDom(true);
+  sayPartner(v===1?'真實速度，慢慢睇綠色秒針 🌿':v===60?'快 60 倍，一秒就睇完一分鐘 ⏩':'快啲睇，留意分針點行 ⏩',
+    v===1?'Real speed — watch the green second hand 🌿':'Faster — watch the minute hand move ⏩');}
+function simJump(sec){simAdvance(sec);SIM.lastSec=-1;renderClock();updateSimDom(true);}
+function simNow(){SIM.t=nowSecOfDay();SIM.speed=1;SIM.playing=true;SIM.tip='';SIM.lastSec=-1;renderPanel();renderClock();updateSimDom(true);}
+function simSetStart(){
+  var v=($('simStartInput')||{}).value||'';
+  var m=/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(v);
+  if(!m){sayPartner('揀一個時間先啦 🕘','Pick a time first 🕘');return;}
+  SIM.t=(+m[1]%24)*3600+(+m[2])*60+(+(m[3]||0));SIM.tip='';SIM.lastSec=-1;
+  renderClock();updateSimDom(true);simSpeak();
+}
+function simToggleSmooth(){DB.sim.smooth=!DB.sim.smooth;save();renderPanel();renderClock();updateSimDom(true);}
+function simToggleTips(){DB.sim.tips=!DB.sim.tips;if(!DB.sim.tips)SIM.tip='';save();renderPanel();updateSimDom(true);}
+function simToggleFmt(){DB.sim.fmt24=!DB.sim.fmt24;save();renderPanel();updateSimDom(true);}
+function simSpeak(){
+  var p=simParts(SIM.t);
+  var txt=DB.lang==='en'
+    ?'It is '+phrase(p.h12,p.m)+' and '+p.s+' seconds, '+p.ampm+'.'
+    :L(periodZh(p.h24),'')+phrase(p.h12,p.m)+(p.s?cnNum(p.s)+'秒':'正');
+  speakOrGuide(txt);
+}
+/* ---------- 生活倒數計時器 ---------- */
+var TIMER_PRESETS=[['🪥','刷牙','Brush teeth',2],['🎒','執書包','Pack school bag',5],
+  ['📚','睇書','Reading',10],['🧘','靜一靜','Quiet time',1],['🧩','砌拼圖','Puzzle time',15]];
+function timerPanelHtml(){
+  var presets=TIMER_PRESETS.map(function(x,i){
+    return '<button class="bubble '+(TIMER.total===x[3]*60&&TIMER.labelZh===x[1]?'green on':'')
+      +'" onclick="timerPreset('+i+')">'+x[0]+' '+L(x[1],x[2])+' '+x[3]+' '+L('分鐘','min')+'</button>';}).join('');
+  return '<h2 class="font-black text-2xl mb-1">⏳ '+L('生活倒數計時器','Countdown Timer')+'</h2>'
+    +'<p class="soft font-bold mb-2">'+L('圓環慢慢變細，數字一齊倒數，感受時間流逝。完咗只會溫和提示，唔會嚇人。',
+      'The ring shrinks as the numbers count down. It finishes with a gentle message.')+'</p>'
+    +'<div class="text-center font-black text-xl" id="timerLabel">'+TIMER.icon+' '+L(TIMER.labelZh,TIMER.labelEn)+'</div>'
+    +'<svg class="timer-ring" viewBox="0 0 200 200" role="img" aria-label="'+L('倒數圓環','Countdown ring')+'">'
+    +'<circle cx="100" cy="100" r="84" fill="none" stroke="#e9f7ee" stroke-width="22"/>'
+    +'<circle id="timerRing" cx="100" cy="100" r="84" fill="none" stroke="#2fbf71" stroke-width="22" '
+    +'stroke-linecap="round" stroke-dasharray="527.8" stroke-dashoffset="0" transform="rotate(-90 100 100)"/>'
+    +'<text x="100" y="96" text-anchor="middle" font-size="37" font-weight="900" fill="#4a3550" id="timerRingNum">--:--</text>'
+    +'<text x="100" y="128" text-anchor="middle" font-size="17" font-weight="800" fill="#68456f">'
+    +L('分 : 秒','min : sec')+'</text></svg>'
+    +'<div class="timer-num" id="timerNum" aria-live="off">--:--</div>'
+    +'<div class="sim-tip mt-2" id="timerMsg" role="status">'
+    +(TIMER.done?L('🎉 完成啦，做得好好！','🎉 All done — well done!')
+      :L('揀一個活動，再撳開始。','Pick an activity, then tap Start.'))+'</div>'
+    +'<div class="sim-ctrl"><button class="bigbtn" id="timerBtn" style="background:#58c98a" onclick="timerToggle()">'
+    +(TIMER.running?'⏸️ '+L('暫停','Pause'):'▶️ '+L('開始','Start'))+'</button>'
+    +'<button class="bubble" onclick="timerReset()">'+icon('refresh')+L('重設','Reset')+'</button></div>'
+    +'<div class="sim-lab-row">'+L('生活範本','Everyday presets')+'</div><div class="sim-ctrl">'+presets+'</div>'
+    +'<div class="sim-lab-row">'+L('自訂分鐘（1–60）','Custom minutes (1–60)')+'</div>'
+    +'<div class="flex flex-wrap items-center gap-2">'
+    +'<input type="number" id="timerCustom" class="inp" min="1" max="60" step="1" value="3" style="flex:1 1 120px" aria-label="'
+    +L('自訂分鐘','Custom minutes')+'">'
+    +'<button class="bubble green" onclick="timerCustomSet()">✅ '+L('用呢個時間','Use this')+'</button></div>'
+    +controlsRow();
+}
+function updateTimerDom(){
+  var left=Math.ceil(TIMER.left),mm=Math.floor(left/60),ss=left%60;
+  var txt=pad(mm)+':'+pad(ss);
+  var n=$('timerNum');if(n&&n.textContent!==txt)n.textContent=txt;
+  var rn=$('timerRingNum');if(rn&&rn.textContent!==txt)rn.textContent=txt;
+  var ring=$('timerRing');
+  if(ring)ring.setAttribute('stroke-dashoffset',String(527.8*(1-(TIMER.total?TIMER.left/TIMER.total:0))));
+}
+function timerPreset(i){var x=TIMER_PRESETS[i];TIMER.icon=x[0];TIMER.labelZh=x[1];TIMER.labelEn=x[2];
+  TIMER.total=x[3]*60;timerReset();}
+function timerCustomSet(){
+  var v=Math.round(Number(($('timerCustom')||{}).value));
+  if(!(v>=1&&v<=60)){sayPartner('入 1 至 60 分鐘啦 🌿','Enter 1 to 60 minutes 🌿');return;}
+  TIMER.icon='⏳';TIMER.labelZh='自訂計時';TIMER.labelEn='Custom timer';TIMER.total=v*60;timerReset();
+}
+function timerReset(){TIMER.left=TIMER.total;TIMER.running=false;TIMER.done=false;TIMER.lastTs=0;
+  renderPanel();updateTimerDom();}
+function timerToggle(){
+  if(TIMER.done){timerReset();}
+  TIMER.running=!TIMER.running;TIMER.lastTs=0;renderPanel();updateTimerDom();startEngine();
+}
+function timerDone(){
+  beep(true);renderPanel();updateTimerDom();
+  sayPartner('完成啦，做得好好 🎉','All done — well done 🎉','happy');
+  speak(L(TIMER.labelZh+'時間完成啦，做得好好。','Time is up. Well done.'),null);
+}
+/* ---------- 猜時間遊戲 ---------- */
+function guessPanelHtml(){
+  var targets=[[10,L('估 10 秒','Guess 10 seconds')],[30,L('估 30 秒','Guess 30 seconds')],
+    [60,L('估 1 分鐘','Guess 1 minute')]];
+  var body;
+  if(GUESS.running){
+    body='<div class="guess-orb" aria-hidden="true">🌿</div>'
+      +'<p class="text-center font-black text-xl">'+L('唔睇數字，憑感覺…覺得夠時間就撳停！',
+        'No numbers — go by feel. Tap Stop when you think time is up!')+'</p>'
+      +'<div class="sim-ctrl"><button class="bigbtn start-big" style="background:#ff8fb5" onclick="guessStop()">✋ '
+      +L('停！夠時間啦','Stop! Time is up')+'</button></div>';
+  }else if(GUESS.result!==null){
+    var diff=GUESS.result-GUESS.target,ad=Math.abs(diff);
+    var msg=ad<=GUESS.target*0.15?L('🌟 好接近呀，你嘅時間感好叻！','🌟 So close — great sense of time!')
+      :ad<=GUESS.target*0.4?L('👏 好唔錯，慢慢感覺到時間啦！','👏 Well done, you are feeling time!')
+      :L('🌿 唔緊要，時間感係慢慢練返嚟嘅，再試一次啦。','🌿 No worries — time sense grows with practice. Try again!');
+    body='<div class="guess-orb" aria-hidden="true">🎉</div>'
+      +'<p class="text-center font-black text-xl">'+L('你估咗約 '+GUESS.result+' 秒，目標係 '+GUESS.target+' 秒，差約 '+ad+' 秒。',
+        'You guessed about '+GUESS.result+' seconds. The goal was '+GUESS.target+' seconds — about '+ad+' seconds apart.')+'</p>'
+      +'<p class="text-center font-black text-xl mt-2">'+msg+'</p>'
+      +'<p class="text-center soft font-bold">'+L('唔扣星，純粹感受時間。','No stars lost — just feeling time.')+'</p>'
+      +'<div class="sim-ctrl"><button class="bigbtn" style="background:#58c98a" onclick="guessStart()">▶️ '
+      +L('再試一次','Try again')+'</button></div>';
+  }else{
+    body='<div class="guess-orb" aria-hidden="true">🤔</div>'
+      +'<p class="text-center font-black text-xl">'+L('揀一個目標，開始之後唔會顯示數字，憑感覺撳停。',
+        'Pick a goal. Numbers hide while you guess by feel.')+'</p>'
+      +'<div class="sim-ctrl"><button class="bigbtn start-big" style="background:#58c98a" onclick="guessStart()">▶️ '
+      +L('開始估時間','Start guessing')+'</button></div>';
+  }
+  return '<h2 class="font-black text-2xl mb-1">🤔 '+L('猜時間遊戲','Guess the Seconds')+'</h2>'
+    +'<div class="sim-ctrl">'+targets.map(function(x){
+      return '<button class="bubble blue '+(GUESS.target===x[0]?'on':'')+'" aria-pressed="'+(GUESS.target===x[0])
+        +'" onclick="guessSetTarget('+x[0]+')">'+x[1]+'</button>';}).join('')+'</div>'
+    +body+controlsRow();
+}
+function guessSetTarget(v){GUESS.target=v;GUESS.result=null;GUESS.running=false;renderPanel();renderClock();}
+function guessStart(){GUESS.running=true;GUESS.result=null;GUESS.startTs=performance.now();
+  renderPanel();renderClock();startEngine();
+  sayPartner('憑感覺啦，唔使急 🌿','Go by feel, no rush 🌿');}
+function guessStop(){
+  if(!GUESS.running)return;
+  GUESS.running=false;
+  GUESS.result=Math.max(1,Math.round((performance.now()-GUESS.startTs)/1000));
+  beep(true);renderPanel();renderClock();
+  var ad=Math.abs(GUESS.result-GUESS.target);
+  speak(L('你估咗約 '+GUESS.result+' 秒，差約 '+ad+' 秒。做得好！',
+    'You guessed about '+GUESS.result+' seconds, about '+ad+' seconds apart. Well done!'),null);
+}
+/* ---------- 拖針探索（同小小撥鐘師共用拖動概念，呢度自由探索＋數字同步） ---------- */
+function dragPanelHtml(){
+  return '<h2 class="font-black text-2xl mb-1">👆 '+L('拖針探索','Drag the Hands')+'</h2>'
+    +'<p class="soft font-bold mb-3">'+L('喺左邊時鐘拖動支針，右邊數字即刻跟住跳。放手會讀出時間。',
+      'Drag a hand on the clock — the numbers jump with it. Let go to hear the time.')+'</p>'
+    +digitalCellsHtml('drag')
+    +'<div class="sim-lab-row">'+L('拖邊支針？','Which hand?')+'</div><div class="sim-ctrl">'
+    +'<button class="bubble '+(SIM.dragHand==='min'?'blue on':'')+'" aria-pressed="'+(SIM.dragHand==='min')
+    +'" onclick="dragSetHand(\'min\')">🔵 '+L('藍色分針','Blue minute hand')+'</button>'
+    +'<button class="bubble '+(SIM.dragHand==='hour'?'on':'')+'" aria-pressed="'+(SIM.dragHand==='hour')
+    +'" onclick="dragSetHand(\'hour\')">🔴 '+L('紅色時針','Red hour hand')+'</button></div>'
+    +'<div class="sim-ctrl">'
+    +'<button class="bubble" onclick="dragJump(-300)">−5 '+L('分鐘','min')+'</button>'
+    +'<button class="bubble" onclick="dragJump(-60)">−1 '+L('分鐘','min')+'</button>'
+    +'<button class="bubble" onclick="dragJump(60)">+1 '+L('分鐘','min')+'</button>'
+    +'<button class="bubble" onclick="dragJump(300)">+5 '+L('分鐘','min')+'</button>'
+    +'<button class="bubble" onclick="dragJump(3600)">+1 '+L('小時','hour')+'</button></div>'
+    +'<div class="sim-ctrl"><button class="bubble" onclick="simSpeak()">'+icon('speaker')
+    +L('朗讀而家時間','Read the time')+'</button>'
+    +'<button class="bubble" onclick="setMode(\'hands\')">🖐️ '+L('去玩小小撥鐘師','Play Set the Clock')+'</button></div>'
+    +controlsRow();
+}
+function dragSetHand(h){SIM.dragHand=h;renderPanel();updateDragDom();}
+function dragJump(sec){SIM.t=((SIM.t+sec)%86400+86400)%86400;updateDragDom();}
+function updateDragDom(){
+  var p=simParts(SIM.t);setHandAngles(p);updateDigitalCells('drag',p);
+  var h24=$('h24');if(h24)h24.textContent='🕐 '+periodText(p)+' '+pad(p.h24)+':'+pad(p.m)+':'+pad(p.s)+' (24h)';
+}
+function attachSimDrag(){
+  var wrap=$('clockWrap');if(!wrap)return;
+  var dragging=false;
+  function fromEvent(e){
+    var svg=wrap.querySelector('svg');if(!svg)return;
+    var r=svg.getBoundingClientRect();
+    var x=(e.clientX-r.left)/r.width*400-200,y=(e.clientY-r.top)/r.height*400-200;
+    if(Math.sqrt(x*x+y*y)<26)return;
+    var ang=Math.atan2(x,-y)*180/Math.PI;if(ang<0)ang+=360;
+    var p=simParts(SIM.t);
+    if(SIM.dragHand==='min'){
+      var newM=ang/6,curM=p.m+p.sf/60,delta=newM-curM;
+      while(delta>30)delta-=60;while(delta<-30)delta+=60;
+      SIM.t=Math.round((SIM.t+delta*60)/60)*60;
+    }else{
+      var newH=ang/30,curH=(p.h12%12)+p.m/60,deltaH=newH-curH;
+      while(deltaH>6)deltaH-=12;while(deltaH<-6)deltaH+=12;
+      SIM.t=Math.round((SIM.t+deltaH*3600)/300)*300;
+    }
+    SIM.t=((SIM.t%86400)+86400)%86400;
+    updateDragDom();
+  }
+  wrap.onpointerdown=function(e){dragging=true;try{wrap.setPointerCapture(e.pointerId);}catch(err){}
+    fromEvent(e);e.preventDefault();};
+  wrap.onpointermove=function(e){if(dragging)fromEvent(e);};
+  wrap.onpointerup=function(){if(dragging){dragging=false;simSpeak();}};
+  wrap.onpointercancel=function(){dragging=false;};
+  wrap.style.touchAction='none';wrap.style.cursor='pointer';
+  wrap.setAttribute('aria-label',L('可拖動嘅時鐘','Draggable clock'));
+}
+/* ---------- 一日時間軸 ---------- */
+function dayActivity(min){
+  var cur=DAY_ACTS[DAY_ACTS.length-1];
+  for(var i=0;i<DAY_ACTS.length;i++)if(min>=DAY_ACTS[i].min)cur=DAY_ACTS[i];
+  if(min<DAY_ACTS[0].min)cur={icon:'🌙',zh:'瞓覺',en:'Sleeping'};
+  return cur;
+}
+function dayPanelHtml(){
+  var p=simParts(SIM.t),mins=p.h24*60+p.m;
+  return '<h2 class="font-black text-2xl mb-1">🌞 '+L('一日時間軸','Day Timeline')+'</h2>'
+    +'<p class="soft font-bold mb-2">'+L('拖動太陽／月亮滑桿，時鐘、數字同活動一齊變，睇上午、下午、夜晚點分。',
+      'Slide the sun and moon — clock, numbers and activities change together.')+'</p>'
+    +digitalCellsHtml('day')
+    +'<div class="day-sky" id="daySky" aria-hidden="true"></div>'
+    +'<div class="day-track" aria-hidden="true"></div>'
+    +'<input type="range" class="day-slider" id="daySlider" min="0" max="1439" step="5" value="'+mins
+    +'" aria-label="'+L('一日時間','Time of day')+'" oninput="daySlide(this.value)">'
+    +'<div class="flex" style="justify-content:space-between;font-weight:900"><span>🌙 00:00</span><span>🌅 06:00</span>'
+    +'<span>☀️ 12:00</span><span>🌇 18:00</span><span>🌙 24:00</span></div>'
+    +'<div class="sim-tip mt-2" id="dayAct" role="status"></div>'
+    +'<div class="sim-ctrl">'+DAY_ACTS.map(function(a){
+      return '<button class="bubble" onclick="dayJump('+a.min+')">'+a.icon+' '+L(a.zh,a.en)
+        +' '+pad(Math.floor(a.min/60))+':'+pad(a.min%60)+'</button>';}).join('')+'</div>'
+    +'<div class="sim-ctrl"><button class="bubble" onclick="simSpeak()">'+icon('speaker')
+    +L('朗讀而家時間','Read the time')+'</button></div>'
+    +'<div class="flex flex-wrap gap-2 justify-center"><span class="badge">AM = '+L('午夜至中午','midnight to noon')+'</span>'
+    +'<span class="badge">PM = '+L('中午至午夜','noon to midnight')+'</span></div>'
+    +controlsRow();
+}
+function updateDayDom(){
+  var p=simParts(SIM.t);setHandAngles(p);updateDigitalCells('day',p);
+  var act=dayActivity(p.h24*60+p.m);
+  var sky=$('daySky');
+  if(sky)sky.textContent=p.h24>=6&&p.h24<18?'☀️':(p.h24>=5&&p.h24<20?'🌇':'🌙');
+  var el=$('dayAct');
+  if(el)el.textContent=act.icon+' '+periodText(p)+' · '+L(act.zh,act.en)+' — '
+    +L(p.h24<12?'上午係 AM':'下午／夜晚係 PM',p.h24<12?'Morning is AM':'Afternoon and evening are PM');
+  var sl=$('daySlider');if(sl&&document.activeElement!==sl)sl.value=p.h24*60+p.m;
+  var h24=$('h24');if(h24)h24.textContent='🕐 '+periodText(p)+' '+pad(p.h24)+':'+pad(p.m)+' (24h)';
+}
+function daySlide(v){SIM.t=Number(v)*60;updateDayDom();}
+function dayJump(min){SIM.t=min*60;renderPanel();updateDayDom();simSpeak();}
+
 /* ---------- 遊戲狀態 ---------- */
 var Q={ans:{h:3,m:0},options:[],done:false,wrongRecorded:false,sayDone:false,hintUsed:false,attempted:false,review:false,feedbackHtml:''};
 var MATCH={items:[],cards:[],selClock:null,selCard:null,doneCount:0,finished:false,msg:'',attempted:{},wrongPair:null};
@@ -1625,6 +2069,8 @@ function nowHM(){
   return{h:h,m:d.getMinutes(),s:d.getSeconds(),h24:d.getHours(),date:d};
 }
 function currentDisplayTime(){
+  if(DB.mode==='sim'||DB.mode==='drag'||DB.mode==='day'){var sp=simParts(SIM.t);return{h:sp.h12,m:sp.m};}
+  if(DB.mode==='timer'||DB.mode==='guess'){var nn=nowHM();return{h:nn.h,m:nn.m};}
   if(DB.mode==='quiz')return Q.ans;
   if(DB.mode==='hands')return HANDS.cur;
   if(DB.mode==='story')return STORY.done?STORY.end:STORY.start;
@@ -1641,14 +2087,23 @@ function renderClock(){
     fast:(DB.mode==='hands'||DB.mode==='together')};
   if(DB.mode==='story'){opts.arcStart=STORY.start.m;opts.arcElapsed=STORY.elapsed;}
   if(DB.mode==='real')opts.second=now.s;
+  if(DB.mode==='sim'||DB.mode==='drag'||DB.mode==='day'){
+    var sp2=simParts(SIM.t);opts.second=simSmooth()?sp2.sf:sp2.s;opts.instant=true;
+    if(DB.mode==='sim'&&SIM.flashKind&&Date.now()<SIM.flashUntil)opts.glow=SIM.flashKind;
+  }
+  if(DB.mode==='timer'){opts.second=now.s;opts.instant=true;}
+  if(DB.mode==='guess'){if(GUESS.running)opts.noHands=true;else{opts.second=now.s;opts.instant=true;}}
   if(DB.mode==='timetable'){opts.face=TT.face;if(TT.second!==null&&TT.second!==undefined)opts.second=TT.second;}
   $('clockWrap').innerHTML=clockSVG(t.h,t.m,opts);
   /* 答啱之前唔顯示確切數字時間，避免照抄答案；答啱後先顯示 24 小時對照 */
   var reveal=(DB.mode==='quiz'&&Q.done)||(DB.mode==='story'&&STORY.done)
     ||(DB.mode==='match'&&MATCH.finished)||(DB.mode==='hands'&&effectiveHandsDigital())
-    ||DB.mode==='real'||DB.mode==='routine'||DB.mode==='life'||(DB.mode==='together'&&TOGETHER.done)
+    ||DB.mode==='real'||DB.mode==='sim'||DB.mode==='drag'||DB.mode==='day'||DB.mode==='timer'||DB.mode==='routine'||DB.mode==='life'||(DB.mode==='together'&&TOGETHER.done)
     ||(DB.mode==='timetable'&&TT.done);
-  if(DB.mode==='real'){
+  if(DB.mode==='sim'||DB.mode==='drag'||DB.mode==='day'){
+    var sp3=simParts(SIM.t);
+    $('h24').textContent='🕐 '+periodText(sp3)+' '+pad(sp3.h24)+':'+pad(sp3.m)+':'+pad(sp3.s)+' (24h)';
+  }else if(DB.mode==='real'){
     $('h24').textContent='🕐 '+L(now.h24<12?'上午':'下午／晚上',now.h24<12?'AM':'PM')
       +' '+pad(now.h24)+':'+pad(now.m)+':'+pad(now.s)+' (24h)';
   }else{
@@ -1657,7 +2112,12 @@ function renderClock(){
       :(DB.ampm==='AM'?L('🌞 白天 AM','🌞 Day · AM'):L('🌙 夜晚 PM','🌙 Night · PM'));
   }
   $('clockCaption').textContent=
-    DB.mode==='story'?(STORY.done?L('✅ 現在時間','✅ Now')+'：'+phrase(t.h,t.m)
+    DB.mode==='sim'?L('🔴 時 · 🔵 分 · 🟢 秒，左右同一個時間','🔴 Hour · 🔵 Minute · 🟢 Second — same time both sides')
+    :DB.mode==='timer'?L('⏳ 左邊係而家時間，右邊倒數緊','⏳ Now on the left, countdown on the right')
+    :DB.mode==='guess'?(GUESS.running?L('🌿 唔睇鐘，憑感覺啦','🌿 No peeking — go by feel'):L('🤔 猜時間遊戲','🤔 Guess the seconds'))
+    :DB.mode==='drag'?L('👆 拖動支針試吓','👆 Drag a hand and see')
+    :DB.mode==='day'?L('🌞🌙 拖動時間軸，睇一日點過','🌞🌙 Slide through the day')
+    :DB.mode==='story'?(STORY.done?L('✅ 現在時間','✅ Now')+'：'+phrase(t.h,t.m)
       :L('🕒 開始時間 · 彩色弧線 = 分針要行嘅路','🕒 Start time · coloured arc = minute hand journey'))
     :DB.mode==='hands'?L('撥好時鐘，撳「完成」啦！','Set the clock, then tap Done!')
     :DB.mode==='match'?L('配對右邊嘅時間卡啦！','Match the time cards!')
@@ -1670,7 +2130,11 @@ function renderClock(){
     :DB.mode==='timetable'?L('🗓️ 睇住時間表，逐行搵答案','🗓️ Read the timetable row by row')+' · '+clockFaceLabel(TT.face)
     :(Q.review?L('🌿 溫柔重溫：呢個時間之前見過，慢慢嚟','🌿 Gentle review: you have seen this time before')
               :L('👀 睇清楚兩支針','👀 Look at both hands'));
+  var _sl=$('secLegend');
+  if(_sl)_sl.style.display=(['sim','drag','day','timer','real'].indexOf(DB.mode)>=0
+    ||(DB.mode==='guess'&&!GUESS.running))?'':'none';
   if(DB.mode==='hands')attachDrag();
+  if(DB.mode==='drag')attachSimDrag();
   if(DB.mode==='together'&&TOGETHER.phase==='set')attachDrag(TOGETHER);
   if(DB.mode==='life'&&LIFE.checkCard)attachDrag(LIFE);
 }
@@ -1690,6 +2154,8 @@ function renderHeader(){
   document.body.classList.toggle('reduce-motion',!!DB.reduceMotion);
   document.body.classList.toggle('view-home',view==='home');
   document.body.classList.toggle('view-play',view==='play');
+  ['sim','timer','guess','drag','day'].forEach(function(m){
+    document.body.classList.toggle('mode-'+m,DB.mode===m);});
   $('kidExit').classList.toggle('hidden',!DB.kidClean);
   $('appTitle').textContent=L('快樂時鐘樂園','Happy Clock Land');
   $('appSub').textContent=L('Happy Clock Land','快樂時鐘樂園');
@@ -1731,7 +2197,7 @@ function renderHeader(){
     :DB.hintMode==='on'?L('提示：一直顯示','Hints: always on'):L('提示：一直收起','Hints: always off');
   var labels={settings:['設定','Settings'],rest:['休息','Break'],home:['主頁','Home'],start:['開始','Start'],navStickers:['貼紙','Stickers'],navDress:['換裝','Dress-Up'],profile:['學生檔案','Student'],level:['難度','Level'],mode:['玩法','Game Mode'],langSound:['語言','Language'],sound:['聲音','Sound'],screen:['畫面','Screen'],rewards:['獎勵','Rewards'],grownups:['大人專區','Grown-ups'],stopRead:['停讀','Stop'],parent:['家長中心','Parents'],teacher:['老師模式','Teacher'],focus:['無干擾專注','Focus Mode'],kidclean:['學生純淨畫面','Kid-Clean'],
     minhint:['分鐘刻度','Minute Hints'],a11y:['進階無障礙','Accessibility'],stickers:['貼紙冊','Stickers'],dress:['換裝屋','Dress-Up'],
-    hourhand:['短針圓頭 = 時','Round short hand = Hour'],minhand:['長針尖頭 = 分','Pointy long hand = Minute'],hint:['逐步提示','Step Hint'],
+    hourhand:['短針圓頭 = 時','Round short hand = Hour'],minhand:['長針尖頭 = 分','Pointy long hand = Minute'],sechand:['幼針 = 秒','Thin hand = Second'],hint:['逐步提示','Step Hint'],
     soundVol:['音效音量','Sound volume'],speechVol:['朗讀音量','Speech volume'],
     uiMode:['使用模式','Mode'],uiSimple:['一般模式（大字大掣）','Simple (big buttons)'],
     uiAdvanced:['進階模式（家長／老師）','Advanced (parents / teachers)'],aiAnalysis:['AI 分析','AI Analysis'],
@@ -1819,8 +2285,8 @@ function renderHeader(){
       +teacherSet.remaining+' to go, take your time')
       +' <button class="bubble" onclick="endTeacherSet()">'+L('結束練習','End practice')+'</button>';
   }else tb.classList.add('hidden');
-  $('footNote').textContent=L('小貼士：🔴⭕ 紅色圓頭短針睇「時」，🔵🔺 藍色尖頭長針睇「分」。撳喇叭掣可以先聽發音，撳逐步提示掣有引導。真離線可用，唔使網絡。',
-    'Tip: red round short hand = hour, blue pointy long hand = minute. Tap the speaker to listen, Step Hint for guidance. Works fully offline.');
+  $('footNote').textContent=L('小貼士：🔴⭕ 紅色圓頭短針睇「時」，🔵🔺 藍色尖頭長針睇「分」，🟢 綠色幼針睇「秒」。撳喇叭掣可以先聽發音，撳逐步提示掣有引導。真離線可用，唔使網絡。',
+    'Tip: red round short hand = hour, blue pointy long hand = minute, green thin hand = second. Tap the speaker to listen, Step Hint for guidance. Works fully offline.');
 }
 function renderAll(){renderHeader();renderClock();renderPanel();save();}
 
@@ -2024,6 +2490,9 @@ function homeHtml(){
     +'<span class="top-chip">'+icon('train')+' '+p.train+' / 5</span></div></div>'
     +'<button class="bigbtn start-big" style="background:#58c98a" onclick="startPlay()">'+icon('play')
     +L('開始玩','Start Playing')+'</button>'
+    +'<button class="bigbtn start-big mt-3" style="background:#5db9f5" onclick="setMode(\'sim\')">🕐 '
+    +L('模擬時鐘＋數字鐘','Live Clock + Digital')+'</button>'
+    +'<p class="text-center soft font-bold mt-1">'+L('左右一齊行，睇住每分每秒點過','Both sides move together — watch every minute and second')+'</p>'
     +'<div class="flex flex-wrap gap-2 justify-center mt-3 home-secondary">'
     +'<button class="bubble blue" onclick="openModePicker()">'+icon('puzzle')+L('更多玩法','More Games')+'</button>'
     +'<button class="bubble" onclick="setMode(\'timetable\')">'+icon('calendar')+L('時間表小偵探','Timetable Detective')+'</button>'
@@ -2032,6 +2501,11 @@ function homeHtml(){
     +'</div>';
 }
 var MODE_DESC={
+  sim:['熊耳鐘同數字鐘左右同步，即時運行，睇每分每秒','Bear clock and digital clock in sync, live every second'],
+  timer:['刷牙、執書包、睇書倒數，感受時間流逝','Countdowns for brushing, packing and reading'],
+  guess:['唔睇數字，憑感覺估 10 秒／30 秒／1 分鐘','Guess 10s / 30s / 1 minute by feel'],
+  drag:['拖動時針分針，數字即時同步','Drag the hands, numbers follow instantly'],
+  day:['拖動太陽月亮，睇一日活動同 AM/PM','Slide the sun and moon through the day, AM/PM'],
   quiz:['睇大時鐘，揀啱時間','Read the clock, choose the time'],
   match:['時鐘同時間卡配成一對','Match clocks with time cards'],
   hands:['自己拖動分針撥鐘','Drag the minute hand yourself'],
@@ -2041,14 +2515,19 @@ var MODE_DESC={
   together:['家長同小朋友一齊合作，唔排名','Grown-up and child together, no ranking'],
   life:['估計時間、親子提醒卡撥鐘打卡','Estimate time, family reminder cards'],
   timetable:['睇學校／巴士／港鐵／節目時間表，秒針同星期','Read school, bus, MTR and TV timetables; seconds and weekdays']};
+function modePickRow(mo){
+  var d=MODE_DESC[mo[0]]||['',''];
+  return '<button class="mode-pick '+(DB.mode===mo[0]?'on':'')+'" onclick="setMode(\''+mo[0]+'\');closeModal()">'
+    +'<span class="font-black text-xl">'+icon(MODE_ICONS[mo[0]]||'star')+' '+L(mo[2],mo[3])+'</span>'
+    +(DB.mode===mo[0]?' <span class="badge">'+L('而家玩緊','Playing now')+'</span>':'')
+    +'<span class="block soft font-bold">'+L(d[0],d[1])+'</span></button>';
+}
 function openModePicker(){
-  var rows=MODES.map(function(mo){
-    var d=MODE_DESC[mo[0]]||['',''];
-    return '<button class="mode-pick '+(DB.mode===mo[0]?'on':'')+'" onclick="setMode(\''+mo[0]+'\');closeModal()">'
-      +'<span class="font-black text-xl">'+icon(MODE_ICONS[mo[0]]||'star')+' '+L(mo[2],mo[3])+'</span>'
-      +(DB.mode===mo[0]?' <span class="badge">'+L('而家玩緊','Playing now')+'</span>':'')
-      +'<span class="block soft font-bold">'+L(d[0],d[1])+'</span></button>';
-  }).join('');
+  var flowModes=['sim','timer','guess','drag','day'];
+  var rows='<div class="mode-group-h">🕐 '+L('睇時間點流動','Watch time move')+'</div>'
+    +MODES.filter(function(mo){return flowModes.indexOf(mo[0])>=0;}).map(modePickRow).join('')
+    +'<div class="mode-group-h">🎯 '+L('練習玩法','Practice games')+'</div>'
+    +MODES.filter(function(mo){return flowModes.indexOf(mo[0])<0;}).map(modePickRow).join('');
   openModal(modalHead(icon('puzzle')+' '+L('更多玩法','More Games'))
     +'<p class="font-bold soft mb-3">'+L('揀一個玩法就即刻開始，隨時可以返主頁。',
       'Pick a game to start right away. You can go home any time.')+'</p>'
@@ -2103,6 +2582,16 @@ function renderPanel(){
       +(MATCH.finished?L('🎉 全部配對成功！','🎉 All matched!'):(MATCH.msg||('⭐ '+MATCH.doneCount+' / 3')))+'</div>'
       +(MATCH.finished?'<div class="text-center"><button class="bigbtn" style="background:#58c98a;color:#fff" onclick="requestNext()">'+L('再玩一局 ➡️','Play again ➡️')+'</button></div>':'')
       +controlsRow();
+  }else if(DB.mode==='sim'){
+    el.innerHTML=simPanelHtml();SIM.lastSec=-1;updateSimDom(true);startEngine();
+  }else if(DB.mode==='timer'){
+    el.innerHTML=timerPanelHtml();updateTimerDom();startEngine();
+  }else if(DB.mode==='guess'){
+    el.innerHTML=guessPanelHtml();startEngine();
+  }else if(DB.mode==='drag'){
+    el.innerHTML=dragPanelHtml();updateDragDom();
+  }else if(DB.mode==='day'){
+    el.innerHTML=dayPanelHtml();updateDayDom();
   }else if(DB.mode==='timetable'){
     el.innerHTML=timetablePanelHtml();
   }else if(DB.mode==='real'){
@@ -2144,7 +2633,22 @@ function renderPanel(){
 function newQuestion(){
   stopSpeech();
   hintStep=0;answerLockUntil=0;unlockPanelIfExpired();
-  if(DB.mode==='quiz'){
+  if(DB.mode==='sim'){
+    SIM.t=nowSecOfDay();SIM.playing=true;SIM.speed=1;SIM.tip='';SIM.lastSec=-1;SIM.lastTs=0;
+    sayPartner('左邊熊耳鐘、右邊數字鐘，一齊行緊，睇住綠色秒針 🟢','Bear clock on the left, digital on the right — watch the green second hand 🟢');
+  }else if(DB.mode==='timer'){
+    TIMER.running=false;TIMER.done=false;TIMER.left=TIMER.total;TIMER.lastTs=0;
+    sayPartner('揀一個生活活動，一齊倒數 ⏳','Pick an activity and count down together ⏳');
+  }else if(DB.mode==='guess'){
+    GUESS.running=false;GUESS.result=null;
+    sayPartner('憑感覺估時間，唔扣星，慢慢嚟 🤔','Guess by feel — no stars lost 🤔');
+  }else if(DB.mode==='drag'){
+    SIM.t=Math.round(nowSecOfDay()/60)*60;SIM.playing=false;
+    sayPartner('拖動支針，睇數字點跟住跳 👆','Drag a hand and watch the numbers jump 👆');
+  }else if(DB.mode==='day'){
+    SIM.t=7*3600;SIM.playing=false;
+    sayPartner('由朝早開始，拖動太陽睇一日 🌞','Start in the morning and slide the sun through the day 🌞');
+  }else if(DB.mode==='quiz'){
     Q.ans=genTime(true);Q.review=!!Q.ans.review;Q.options=makeOptions(Q.ans);
     Q.done=false;Q.wrongRecorded=false;Q.sayDone=false;Q.hintUsed=false;Q.attempted=false;Q.feedbackHtml='';
     sayPartner(Q.review?'呢個時間之前見過，溫柔重溫吓，慢慢嚟 🌿':'專心睇時鐘：先睇紅色圓頭短針，再睇藍色尖頭長針 👀',
@@ -3079,7 +3583,7 @@ function openTeacher(){
   var levelOpts=LEVELS.map(function(lv,i){
     return '<option value="'+(i+1)+'"'+(DB.level===i+1?' selected':'')+'>'+lv[0]+' '+lv[1]+'</option>';
   }).join('');
-  var modeOpts=MODES.map(function(mo){
+  var modeOpts=MODES.filter(function(mo){return ['sim','timer','guess','drag','day'].indexOf(mo[0])<0;}).map(function(mo){
     return '<option value="'+mo[0]+'"'+(DB.mode===mo[0]?' selected':'')+'>'+mo[1]+' '+L(mo[2],mo[3])+'</option>';
   }).join('');
   var tp=P(),tacc=tp.total?Math.round(tp.correct/tp.total*100):0,tweak=weakestSkill(tp);
@@ -3273,48 +3777,7 @@ function downloadWorksheet(){
     +'.ws-item{border:2px solid #e5d5ea;border-radius:18px;padding:12px;text-align:center;break-inside:avoid}'
     +'.ws-clock{max-width:190px;margin:0 auto}.ws-line{border-bottom:3px dotted #c9a8d8;min-height:32px;margin-top:8px}'
     +'.ws-answer-key{page-break-before:always}@media print{body{margin:10mm}}'
-    +'</style></head><body>'+worksheetHtml(WORKSHEET)+'
-<!-- update-check:start -->
-<script>
-(function(){try{
-var CUR="1.0.0",REPO="matthewksc1219/happy-clock-land",REMOTE=0;
-var K="uc2_"+REPO.replace(/\W/g,"_");
-function ls(k,v){try{if(v===undefined)return localStorage.getItem(K+k);localStorage.setItem(K+k,v)}catch(e){return null}}
-function lang(){try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(/lang|locale|language/i.test(k)){var v=localStorage.getItem(k)||"";if(/en/i.test(v))return"en";if(/hans|zh-cn|sc/i.test(v))return"zh-Hans";if(/hant|zh/i.test(v))return"zh-Hant"}}}catch(e){}
-var l=(document.documentElement.lang||"").toLowerCase();if(l.indexOf("en")===0)return"en";if(l.indexOf("hans")>-1||l==="zh-cn")return"zh-Hans";return"zh-Hant"}
-var T={"zh-Hant":{t:"有新版本",u:"立即更新",l:"稍後提醒",s:"跳過此版",c:"關閉",f:"檢查頻率",d:"每日",w:"每週",o:"關閉檢查"},
-"zh-Hans":{t:"有新版本",u:"立即更新",l:"稍后提醒",s:"跳过此版",c:"关闭",f:"检查频率",d:"每日",w:"每周",o:"关闭检查"},
-"en":{t:"New version available",u:"Update now",l:"Remind me later",s:"Skip this version",c:"Close",f:"Check frequency",d:"Daily",w:"Weekly",o:"Off"}};
-function cmp(a,b){a=a.replace(/^v/,"").split(".").map(Number);b=b.replace(/^v/,"").split(".").map(Number);for(var i=0;i<3;i++){if((a[i]||0)!==(b[i]||0))return(a[i]||0)-(b[i]||0)}return 0}
-function show(info){if(document.getElementById("uc2-banner"))return;var L=lang(),t=T[L];
-var notes=(info.notes&&(info.notes[L]||info.notes["zh-Hant"]))||"";
-var bar=document.createElement("div");bar.id="uc2-banner";bar.setAttribute("role","status");bar.setAttribute("aria-live","polite");
-bar.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:99999;background:#123332;color:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:16px;line-height:1.5;max-width:720px;margin:0 auto";
-function btn(label,fn,primary){var b=document.createElement("button");b.textContent=label;b.style.cssText="min-height:48px;padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.5);cursor:pointer;font-size:16px;"+(primary?"background:#f59e0b;color:#111;border-color:transparent;font-weight:700":"background:transparent;color:#fff");b.onclick=fn;return b}
-var head=document.createElement("div");head.style.cssText="font-weight:700;font-size:18px";head.textContent="🔔 "+t.t+" v"+info.version;
-var body=document.createElement("div");body.textContent=notes;body.style.margin="4px 0 10px";
-var row=document.createElement("div");row.style.cssText="display:flex;flex-wrap:wrap;gap:8px";
-row.appendChild(btn(t.u,function(){if(info.url&&REMOTE){window.open(info.url,"_blank","noopener")}else{location.reload()}},true));
-row.appendChild(btn(t.l,function(){ls("_snooze",String(Date.now()+7*864e5));bar.remove()}));
-row.appendChild(btn(t.s,function(){ls("_skip",info.version);bar.remove()}));
-var freq=ls("_freq")||"daily";
-var fb=btn(t.f+": "+(freq==="weekly"?t.w:freq==="off"?t.o:t.d),function(){var n=freq==="daily"?"weekly":freq==="weekly"?"off":"daily";ls("_freq",n);fb.textContent=t.f+": "+(n==="weekly"?t.w:n==="off"?t.o:t.d);freq=n});
-row.appendChild(fb);
-row.appendChild(btn("✕ "+t.c,function(){bar.remove()}));
-bar.appendChild(head);if(notes)bar.appendChild(body);bar.appendChild(row);document.body.appendChild(bar)}
-function check(){var freq=ls("_freq")||"daily";if(freq==="off")return;
-var last=+ls("_last")||0,span=freq==="weekly"?7*864e5:864e5;if(Date.now()-last<span)return;
-var urls=[];if(location.protocol==="http:"||location.protocol==="https:")urls.push("version.json");
-if(!urls.length)return;ls("_last",String(Date.now()));
-(function next(i){if(i>=urls.length)return;fetch(urls[i],{cache:"no-store",credentials:"omit"}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(info){
-if(!info||!info.version||cmp(info.version,CUR)<=0)return;
-if(ls("_skip")===info.version)return;if(Date.now()<(+ls("_snooze")||0))return;show(info)}).catch(function(){next(i+1)})})(0)}
-window.UpdateCheck={checkNow:function(){ls("_last","0");check()},setFrequency:function(f){ls("_freq",f)},current:CUR};
-setTimeout(check,2500);
-}catch(e){}})();
-</script>
-<!-- update-check:end -->
-</body></html>';
+    +'</style></head><body>'+worksheetHtml(WORKSHEET)+'</body></html>';
   downloadText('happy-clock-worksheet-lv'+WORKSHEET.level+'-'+WORKSHEET.date+'.html',html,'text/html;charset=utf-8');
 }
 function copyWorksheetAnswers(btn){
@@ -4020,7 +4483,7 @@ function pilotPlanFormHtml(weeks){
     var lvOpts=LEVELS.map(function(lv,j){
       return '<option value="'+(j+1)+'"'+(DB.level===j+1?' selected':'')+'>'+lv[0]+' Lv.'+(j+1)+'</option>';
     }).join('');
-    var modeOpts=MODES.map(function(mo){
+    var modeOpts=MODES.filter(function(mo){return ['sim','timer','guess','drag','day'].indexOf(mo[0])<0;}).map(function(mo){
       return '<option value="'+mo[0]+'"'+(DB.mode===mo[0]?' selected':'')+'>'+mo[1]+' '+L(mo[2],mo[3])+'</option>';
     }).join('');
     rows+='<div class="pilot-row"><b>'+L('第 '+(i+1)+' 星期','Week '+(i+1))+'</b>'
