@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant-HK">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -642,6 +642,25 @@
     .update-actions .bubble{font-size:1.05rem;padding:.6rem .35rem}
   }
 </style>
+<style id="overflow-guard">
+/* 移動端溢出防護（2026-12-19 統一標準）：唔畀任何元素撐闊頁面 */
+html,body{overflow-x:clip;max-width:100%}
+*,*::before,*::after{box-sizing:border-box}
+img,video,canvas,svg,iframe{max-width:100%}
+img,video{height:auto}
+pre{max-width:100%;overflow-x:auto}
+table{max-width:100%}
+input,select,textarea{max-width:100%}
+input[type="file"]{width:100%}
+label{max-width:100%}
+.modalbox,.dialog,[role="dialog"]{max-width:calc(100vw - 24px)}
+.bottom-nav,.bottomnav,.tabbar{padding-bottom:env(safe-area-inset-bottom)}
+@media (max-width:768px){
+  input,select,textarea{font-size:max(16px,1em) !important} /* 防 iOS 聚焦自動放大 */
+  header,.topbar,.headtools{flex-wrap:wrap}
+  .table-wrap,.table-responsive{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+}
+</style>
 </head>
 <body>
 <div class="decor" aria-hidden="true">
@@ -805,7 +824,7 @@
 /* ================= 快樂時鐘樂園 Happy Clock Land ================= */
 var LS_KEY='happyClockLandV1';
 /* ===== P4A：統一圓潤 SVG 圖示（主要導航同功能掣；emoji 只留作息同裝飾） ===== */
-var APP_VERSION='P8'; /* P8 新版本溫和提示；同目錄 version.json 寫法：{"version":"P8"}，出新版時兩邊一齊升 */
+var APP_VERSION='P9'; /* P9 家長一分鐘週報；同目錄 version.json 寫法：{"version":"P9"}，出新版時兩邊一齊升 */
 var ICON_PATHS={
  home:'<path d="M4 11 12 4l8 7"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/>',
  play:'<path d="M8 5.5v13l11-6.5z"/>',
@@ -3630,6 +3649,7 @@ function openTeacher(){
     +'<div class="stat-card"><div class="num" style="font-size:1.15rem;padding-top:.35rem">'
     +(tweak?esc(skillLabel(tweak.skill)):L('未有弱項數據','No weak-skill data yet'))
     +'</div><div class="cap">'+L('最值得練','Most worth practising')+'</div></div></div>'
+    +weeklyReportHtml()
     +'<div class="adult-actions">'
     +'<button class="bigbtn" style="background:#dbeafe" onclick="openReport(\'learning\')">'+icon('print')+L('列印學習報告','Print learning report')+'</button>'
     +'<button class="bigbtn" style="background:#dcfce7" onclick="openReport(\'pilot\')">'+icon('chart')+L('列印試點報告','Print pilot report')+'</button>'
@@ -3934,6 +3954,93 @@ function supportStageText(){
     :st===1?L('中提示：分鐘數字 + 電子鐘（已收起 24 小時）','Medium support: minute numbers + digital (24h hidden)')
     :L('輕提示：已收起分鐘數字同電子鐘，自己睇鐘','Light support: minute numbers and digital hidden');
 }
+
+/* ---------- P9 家長一分鐘週報（本機生成、唔上傳、唔排名） ----------
+   借鑑 Khan Academy Kids 家長報告模式：一眼睇到今週練咗乜、邊度穩陣、下一步練乜；
+   我哋唔用雲端帳戶，全部由裝置內 history 計，零負面情緒（唔出紅字、唔同其他小朋友比）。 */
+function weeklyStats(p,now){
+  now=now||Date.now();
+  var DAY=86400000,from=now-7*DAY,prevFrom=now-14*DAY;
+  var cur=[],prev=[];
+  (p.history||[]).forEach(function(x){
+    if(!x.first||typeof x.at!=='number')return;
+    if(x.at>=from&&x.at<=now)cur.push(x);
+    else if(x.at>=prevFrom&&x.at<from)prev.push(x);
+  });
+  function summarise(list){
+    var days={},modes={},skills={},ok=0;
+    list.forEach(function(x){
+      days[todayKey(new Date(x.at))]=1;
+      if(x.mode)modes[x.mode]=(modes[x.mode]||0)+1;
+      if(x.skill){skills[x.skill]=skills[x.skill]||{n:0,ok:0};skills[x.skill].n++;if(x.correct)skills[x.skill].ok++;}
+      if(x.correct)ok++;
+    });
+    return {n:list.length,ok:ok,days:Object.keys(days).length,modes:modes,skills:skills};
+  }
+  return {cur:summarise(cur),prev:summarise(prev)};
+}
+function weeklyTopModes(modes){
+  return Object.keys(modes).sort(function(a,b){return modes[b]-modes[a];}).slice(0,3)
+    .map(function(k){return modeLabel(k)+' ×'+modes[k];});
+}
+function weeklyNextStep(p,w){
+  var weak=weakestSkill(p);
+  if(p.review&&p.review.length)return L('下一步一小步：先重溫 '+p.review.length+' 個待重溫時間，慢慢嚟就得 🌿',
+    'One small next step: revisit the '+p.review.length+' review time(s), nice and slowly 🌿');
+  if(weak)return L('下一步一小步：陪佢練 3 題「','One small next step: practise 3 questions on “')
+    +skillLabel(weak.skill)+L('」，讚佢肯試就夠 🌿','” together, and praise the trying 🌿');
+  if(w.cur.n)return L('下一步一小步：保持而家節奏，玩吓親子合作模式一齊睇鐘 👨‍👩‍👧',
+    'One small next step: keep this rhythm and try Together mode 👨‍👩‍👧');
+  return L('下一步一小步：今日玩 5 分鐘星星小火車就夠，唔使追進度 🌿',
+    'One small next step: 5 minutes of the Star Train today is plenty 🌿');
+}
+function weeklyReportText(p){
+  p=p||P();var w=weeklyStats(p),c=w.cur;
+  var steady=Object.keys(c.skills).filter(function(k){var st=c.skills[k];return st.n>=3&&st.ok/st.n>=0.8;})
+    .map(function(k){return skillLabel(k);});
+  var lines=DB.lang==='en'
+    ?['[Happy Clock Land — weekly snapshot]','Student: '+p.name,
+      'This week: practised on '+c.days+' day(s), '+c.n+' first answers, '+c.ok+' correct.',
+      'Played most: '+(weeklyTopModes(c.modes).join(', ')||'—'),
+      'Looking steady: '+(steady.join(', ')||'still warming up 🌱'),
+      weeklyNextStep(p,w),'Generated on this device only; nothing was uploaded.']
+    :['【快樂時鐘樂園 · 家長一分鐘週報】','學生：'+p.name,
+      '今週：玩咗 '+c.days+' 日，首答 '+c.n+' 題，答啱 '+c.ok+' 題。',
+      '玩得最多：'+(weeklyTopModes(c.modes).join('、')||'—'),
+      '幾穩陣：'+(steady.join('、')||'熱身中 🌱'),
+      weeklyNextStep(p,w),'本機生成，唔會上傳任何資料。'];
+  var t=lines.join('\n');
+  return isHans()?toHans(t):t;
+}
+function weeklyReportHtml(){
+  var p=P(),w=weeklyStats(p),c=w.cur;
+  var steady=Object.keys(c.skills).filter(function(k){var st=c.skills[k];return st.n>=3&&st.ok/st.n>=0.8;})
+    .map(function(k){return skillLabel(k);});
+  var body=c.n
+    ?'<p class="font-bold">'+L('今週玩咗 ','This week: ')+c.days+L(' 日 · 首答 ',' day(s) · ')+c.n
+      +L(' 題 · 答啱 ',' first answers · ')+c.ok+L(' 題',' correct')+'</p>'
+      +'<p class="soft font-bold">'+L('玩得最多：','Played most: ')+esc(weeklyTopModes(c.modes).join(L('、',', ')))+'</p>'
+      +'<p class="soft font-bold">'+L('幾穩陣：','Looking steady: ')
+      +esc(steady.join(L('、',', '))||L('熱身中 🌱','still warming up 🌱'))+'</p>'
+    :'<p class="font-bold">'+L('今週未有練習紀錄，唔使緊張——休息都係學習一部分 🌿',
+        'No practice recorded this week — rest is part of learning too 🌿')+'</p>';
+  return '<div class="diag-row" id="weeklyReport">'
+    +'<div class="flex flex-wrap items-center gap-2"><b class="flex-1">🗓️ '
+    +L('家長一分鐘週報（最近 7 日）','One-minute weekly snapshot (last 7 days)')+'</b>'
+    +'<button class="bubble green on" onclick="copyWeekly(this)">'+icon('book')
+    +L('複製週報','Copy weekly')+'</button></div>'
+    +body+'<p class="font-bold mt-1">'+esc(weeklyNextStep(p,w))+'</p>'
+    +'<p class="soft font-bold text-sm">'+L('本機生成、唔上傳、唔排名；只講今週，唔同其他小朋友比較。',
+        'Generated on this device, never uploaded, no ranking or comparison.')+'</p></div>';
+}
+function copyWeekly(btn){
+  var text=weeklyReportText(P());
+  function done(){btn.textContent='✅ '+L('已複製！','Copied!');}
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(function(){fallbackCopy(text);done();});
+  }else{fallbackCopy(text);done();}
+}
+
 function openParent(){
   var p=P();
   var acc=p.total?Math.round(p.correct/p.total*100):0;
@@ -3964,7 +4071,8 @@ function openParent(){
     +'<div class="stat-card"><div class="num" style="font-size:1.15rem;padding-top:.35rem">'
     +(weak?esc(skillLabel(weak.skill)):L('未有弱項數據','No weak-skill data yet'))
     +'</div><div class="cap">'+L('最值得練','Most worth practising')+'</div></div></div>'
-    +'<div class="adult-actions">'
+        +weeklyReportHtml()
++'<div class="adult-actions">'
     +'<button class="bigbtn" style="background:#dbeafe" onclick="copySummary(this)">'+icon('book')+L('複製學習總結','Copy summary')+'</button>'
     +'<button class="bigbtn" style="background:#dcfce7" onclick="openReport(\'learning\')">'+icon('print')+L('列印學習報告','Print learning report')+'</button>'
     +'<button class="bigbtn" style="background:#fef3c7" onclick="openReport(\'pilot\')">'+icon('chart')+L('列印試點報告','Print pilot report')+'</button>'
